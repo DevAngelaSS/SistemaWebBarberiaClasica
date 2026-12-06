@@ -164,7 +164,8 @@ public class NavigationController {
             usuarioService.editarUsuario(usuario);
             return "redirect:/admin/usuarios?editado";
         } catch (Exception e) {
-            model.addAttribute("errorLimite", "⚠️ Error al editar. Verifica que el email no esté duplicado.");
+            e.printStackTrace(); // temporal, para ver el error real
+            model.addAttribute("errorLimite", "⚠️ Error al editar: " + e.getMessage());
             return cargarModeloUsuarios(model, authentication);
         }
     }

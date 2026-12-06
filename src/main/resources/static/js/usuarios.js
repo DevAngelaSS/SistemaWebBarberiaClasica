@@ -146,6 +146,11 @@ document.addEventListener('DOMContentLoaded', () => {
         const icon = document.getElementById('iconOjoEditar');
         if (icon) { icon.classList.remove('fa-eye-slash'); icon.classList.add('fa-eye'); }
     });
+
+        // Cuando cambian el rol en el select, actualizar el hidden que se envía
+    document.getElementById('editPerfil')?.addEventListener('change', function () {
+        document.getElementById('editPerfilFinal').value = this.value;
+    });
 });
 
 // ── Preparar edición ─────────────────────────────────────────
@@ -171,15 +176,16 @@ function prepararEdicion(btn) {
     if (iconOjo) { iconOjo.classList.remove('fa-eye-slash'); iconOjo.classList.add('fa-eye'); }
 
     // Rol
+    
+    const hiddenFinal = document.getElementById('editPerfilFinal');
+    hiddenFinal.value = perfil;   // siempre se llena con el perfil actual
+
     if (esAdmin) {
         document.getElementById('wrapperRolAdmin').style.display  = 'block';
         document.getElementById('wrapperRolSelect').style.display = 'none';
-        document.getElementById('editPerfilHidden').value         = perfil;
-        document.getElementById('editPerfil').removeAttribute('required');
     } else {
         document.getElementById('wrapperRolAdmin').style.display  = 'none';
         document.getElementById('wrapperRolSelect').style.display = 'block';
-        document.getElementById('editPerfil').setAttribute('required', 'required');
         document.getElementById('editPerfil').value = perfil;
     }
 
