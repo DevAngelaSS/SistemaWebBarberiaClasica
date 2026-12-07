@@ -1,4 +1,4 @@
-FROM maven:3.9-eclipse-temurin-21 AS construccion
+FROM maven:3.10.0-eclipse-temurin-27 AS construccion
 WORKDIR /app
 COPY pom.xml .
 RUN mvn -B dependency:go-offline
