@@ -16,3 +16,5 @@ target/
 Thumbs.db
 .env
 uploads/
+
+backups/
