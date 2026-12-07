@@ -14,6 +14,9 @@ import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import com.example.BarberiaLaClasica.model.Barbero;
 import com.example.BarberiaLaClasica.model.Cita;
 import com.example.BarberiaLaClasica.model.ConsumoSilla;
@@ -56,6 +59,8 @@ public class RecepcionService {
     private PromocionHelper promocionHelper;
     @Autowired
     private HistorialInventarioRepository historialInventarioRepository; // ← Inyectamos el Kardex aquí
+
+    private static final Logger logger = LoggerFactory.getLogger(RecepcionService.class);
 
     // ── Cita de reserva confirmada para hoy de un barbero ─────────────────────
     public Optional<Cita> getCitaReservaHoy(Long barberoId) {
@@ -257,9 +262,9 @@ public class RecepcionService {
             movimiento.setTipoMovimiento("SALIDA");
             movimiento.setCantidad(c.getCantidad());
             movimiento.setStockResultante(p.getStock()); // Registra el stock exacto que queda en el almacén
-            movimiento.setMotivo("Venta en Caja - Atendido por Barbero: " + 
+            movimiento.setMotivo("Venta en Caja - Atendido por Barbero: " +
                     (session.getBarbero() != null ? session.getBarbero().getNombre() : "General"));
-            
+
             historialInventarioRepository.save(movimiento);
         }
 
@@ -282,6 +287,8 @@ public class RecepcionService {
 
         nota.setDetalles(detalles);
         notaVentaRepository.save(nota);
+
+        logger.info("Nota de venta {} generada. Total: {}. Método de pago: {}", nota.getId(), total, metodoPago);
 
         // ── 4. Actualización de Cita y Sesión ──────────────────────────────
         if (session.getCita() != null) {

@@ -15,6 +15,9 @@ import org.springframework.mail.javamail.MimeMessageHelper;
 import jakarta.mail.internet.MimeMessage;
 import jakarta.transaction.Transactional;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.nio.file.*;
@@ -38,6 +41,8 @@ public class CitaService {
 
     @Autowired
     private JavaMailSender mailSender;
+
+    private static final Logger logger = LoggerFactory.getLogger(CitaService.class);
 
     @Value("${app.mail.from}")
     private String mailFrom;
@@ -83,6 +88,8 @@ public class CitaService {
         }
 
         if (citaRepository.existeConflictoHorario(barberoId, fecha, horaInicio, horaFin)) {
+            logger.warn("Reserva rechazada por cruce de horario: barbero {} el {} a las {}", barberoId, fecha,
+                    horaInicio);
             throw new RuntimeException("El horario seleccionado ya no está disponible.");
         }
 
@@ -102,30 +109,37 @@ public class CitaService {
         cita.setTotalPrecio(servicio.getPrecio());
         cita.setComprobantePago(nombreArchivo);
 
-        // Se inicializan en blanco, el secretario rellenará los campos reales usando el modal interactivo
+        // Se inicializan en blanco, el secretario rellenará los campos reales usando el
+        // modal interactivo
         cita.setMontoYape(BigDecimal.ZERO);
         cita.setMontoEfectivo(BigDecimal.ZERO);
         cita.setCodigoYape("PROCESANDO_OCR");
         cita.setEstado(1); // PENDIENTE
 
-        return citaRepository.save(cita);
+        Cita guardada = citaRepository.save(cita);
+        logger.info("Reserva registrada: cita {} del cliente {} con el barbero {} el {} a las {}",
+                guardada.getId(), cliente.getId(), barberoId, fecha, horaInicio);
+        return guardada;
     }
 
     // ── Secretario: cambiar estado a ACEPTADO (2) y notificar por WhatsApp ────
     @Transactional
-    public void aceptarCitaHibridaCompleta(Long citaId, BigDecimal yapeReal, BigDecimal efectivoReal, String codigoReal) {
+    public void aceptarCitaHibridaCompleta(Long citaId, BigDecimal yapeReal, BigDecimal efectivoReal,
+            String codigoReal) {
         Cita cita = citaRepository.findById(citaId)
                 .orElseThrow(() -> new RuntimeException("Cita no encontrada"));
 
         cita.setMontoYape(yapeReal);
         cita.setMontoEfectivo(efectivoReal);
-        
+
         if (codigoReal != null && !codigoReal.equals("NO_DETECTADO") && !codigoReal.equals("Escaneando...")) {
             cita.setCodigoYape(codigoReal);
         }
 
         cita.setEstado(2); // CONFIRMADA / EN SILLA
         citaRepository.save(cita);
+
+        logger.info("Cita {} confirmada. Monto Yape: {}", citaId, yapeReal);
 
         if (cita.getCliente() != null && cita.getCliente().getCorreo() != null) {
             enviarEmail(cita);
@@ -139,73 +153,89 @@ public class CitaService {
                 .orElseThrow(() -> new RuntimeException("Cita no encontrada"));
         cita.setEstado(0); // CANCELADA
         citaRepository.save(cita);
+        logger.info("Cita {} cancelada por recepción", citaId);
     }
 
     private void enviarEmail(Cita cita) {
-    try {
-        // ── PARCHE DE PRUEBAS PARA RAILWAY ──
-        // Interrumpimos el flujo de inmediato para evitar bloqueos por SMTP
-        System.out.println("Envío de correo omitido para el cliente: " + cita.getCliente().getCorreo());
-        return; 
+        try {
+            // ── PARCHE DE PRUEBAS PARA RAILWAY ──
+            // Interrumpimos el flujo de inmediato para evitar bloqueos por SMTP
+            System.out.println("Envío de correo omitido para el cliente: " + cita.getCliente().getCorreo());
+            return;
 
-        /* * El código original se queda empaquetado y comentado automáticamente debajo.
-         * Cuando configures tu dominio SMTP real en el futuro, solo borras las líneas del parche superior.
-         *
-        DateTimeFormatter fmtFecha = DateTimeFormatter.ofPattern("dd/MM/yyyy");
-        DateTimeFormatter fmtHora = DateTimeFormatter.ofPattern("HH:mm");
+            /*
+             * * El código original se queda empaquetado y comentado automáticamente debajo.
+             * Cuando configures tu dominio SMTP real en el futuro, solo borras las líneas
+             * del parche superior.
+             *
+             * DateTimeFormatter fmtFecha = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+             * DateTimeFormatter fmtHora = DateTimeFormatter.ofPattern("HH:mm");
+             * 
+             * String asunto = "Tu cita en Barbería La Clásica fue confirmada";
+             * 
+             * String cuerpo = """
+             * <div
+             * style="font-family:Arial,sans-serif; max-width:520px; margin:0 auto; background:#111; color:#f0ece0; border-radius:12px; overflow:hidden;"
+             * >
+             * <div style="background:#c9a84c; padding:24px; text-align:center;">
+             * <h2 style="margin:0; color:#0a0a0a;">Barbería La Clásica</h2>
+             * <p style="margin:4px 0 0; color:#0a0a0a; font-size:0.9rem;">Confirmación de
+             * Cita</p>
+             * </div>
+             * <div style="padding:28px;">
+             * <p style="font-size:1rem;">Hola <strong>%s</strong>, tu cita ha sido <strong
+             * style="color:#c9a84c;">CONFIRMADA</strong> 🎉</p>
+             * <table style="width:100%%; border-collapse:collapse; margin-top:16px;">
+             * <tr><td
+             * style="padding:10px; border-bottom:1px solid #222; color:#aaa;">Fecha</td>
+             * <td
+             * style="padding:10px; border-bottom:1px solid #222; font-weight:bold;">%s</td>
+             * </tr>
+             * <tr><td
+             * style="padding:10px; border-bottom:1px solid #222; color:#aaa;">Hora</td>
+             * <td
+             * style="padding:10px; border-bottom:1px solid #222; font-weight:bold;">%s</td>
+             * </tr>
+             * <tr><td
+             * style="padding:10px; border-bottom:1px solid #222; color:#aaa;">Servicio</td>
+             * <td
+             * style="padding:10px; border-bottom:1px solid #222; font-weight:bold;">%s</td>
+             * </tr>
+             * <tr><td style="padding:10px; color:#aaa;">Barbero</td>
+             * <td style="padding:10px; font-weight:bold;">%s</td></tr>
+             * </table>
+             * <p style="margin-top:24px; font-size:0.85rem; color:#aaa;">Por favor llega 5
+             * minutos antes. ¡Te esperamos!</p>
+             * </div>
+             * <div
+             * style="background:#1a1a1a; padding:14px; text-align:center; font-size:0.78rem; color:#555;"
+             * >
+             * Barbería La Clásica — Chiclayo, Perú
+             * </div>
+             * </div>
+             * """
+             * .formatted(
+             * cita.getCliente().getNombres(),
+             * cita.getFecha().format(fmtFecha),
+             * cita.getHoraInicio().format(fmtHora),
+             * cita.getServicio().getNombre(),
+             * cita.getBarbero().getNombre());
+             * 
+             * MimeMessage mensaje = mailSender.createMimeMessage();
+             * MimeMessageHelper helper = new MimeMessageHelper(mensaje, true, "UTF-8");
+             * helper.setFrom(mailFrom);
+             * helper.setTo(cita.getCliente().getCorreo());
+             * helper.setSubject(asunto);
+             * helper.setText(cuerpo, true);
+             * 
+             * mailSender.send(mensaje);
+             * System.out.println("✅ Email enviado a: " + cita.getCliente().getCorreo());
+             */
 
-        String asunto = "Tu cita en Barbería La Clásica fue confirmada";
-
-        String cuerpo = """
-                <div style="font-family:Arial,sans-serif; max-width:520px; margin:0 auto; background:#111; color:#f0ece0; border-radius:12px; overflow:hidden;">
-                    <div style="background:#c9a84c; padding:24px; text-align:center;">
-                        <h2 style="margin:0; color:#0a0a0a;">Barbería La Clásica</h2>
-                        <p style="margin:4px 0 0; color:#0a0a0a; font-size:0.9rem;">Confirmación de Cita</p>
-                    </div>
-                    <div style="padding:28px;">
-                        <p style="font-size:1rem;">Hola <strong>%s</strong>, tu cita ha sido <strong style="color:#c9a84c;">CONFIRMADA</strong> 🎉</p>
-                        <table style="width:100%%; border-collapse:collapse; margin-top:16px;">
-                            <tr><td style="padding:10px; border-bottom:1px solid #222; color:#aaa;">Fecha</td>
-                                <td style="padding:10px; border-bottom:1px solid #222; font-weight:bold;">%s</td></tr>
-                            <tr><td style="padding:10px; border-bottom:1px solid #222; color:#aaa;">Hora</td>
-                                <td style="padding:10px; border-bottom:1px solid #222; font-weight:bold;">%s</td></tr>
-                            <tr><td style="padding:10px; border-bottom:1px solid #222; color:#aaa;">Servicio</td>
-                                <td style="padding:10px; border-bottom:1px solid #222; font-weight:bold;">%s</td></tr>
-                            <tr><td style="padding:10px; color:#aaa;">Barbero</td>
-                                <td style="padding:10px; font-weight:bold;">%s</td></tr>
-                        </table>
-                        <p style="margin-top:24px; font-size:0.85rem; color:#aaa;">Por favor llega 5 minutos antes. ¡Te esperamos!</p>
-                    </div>
-                    <div style="background:#1a1a1a; padding:14px; text-align:center; font-size:0.78rem; color:#555;">
-                        Barbería La Clásica — Chiclayo, Perú
-                    </div>
-                </div>
-                """
-                .formatted(
-                        cita.getCliente().getNombres(),
-                        cita.getFecha().format(fmtFecha),
-                        cita.getHoraInicio().format(fmtHora),
-                        cita.getServicio().getNombre(),
-                        cita.getBarbero().getNombre());
-
-        MimeMessage mensaje = mailSender.createMimeMessage();
-        MimeMessageHelper helper = new MimeMessageHelper(mensaje, true, "UTF-8");
-        helper.setFrom(mailFrom);
-        helper.setTo(cita.getCliente().getCorreo());
-        helper.setSubject(asunto);
-        helper.setText(cuerpo, true);
-
-        mailSender.send(mensaje);
-        System.out.println("✅ Email enviado a: " + cita.getCliente().getCorreo());
-        */
-
-    } catch (Exception e) {
-        System.err.println("ERROR CORREO COMPLETO: " + e.getClass().getName()
-                + " — " + e.getMessage());
-        if (e.getCause() != null)
-            System.err.println("CAUSA: " + e.getCause().getMessage());
+        } catch (Exception e) {
+            logger.error("Error enviando correo de la cita {}", cita.getId(), e);
+        }
     }
-}
 
     // Historial paginado
     public Page<Cita> obtenerHistorialClientePaginado(String correo, int pagina) {
@@ -230,6 +260,8 @@ public class CitaService {
 
         cita.setEstado(0);
         citaRepository.save(cita);
+
+        logger.info("Cita {} cancelada por el cliente {}", citaId, cliente.getId());
     }
 
     // Reprogramar cita (solo fecha y hora, mismo barbero o nuevo)
@@ -267,6 +299,8 @@ public class CitaService {
         citaRepository.save(cita);
         cita.setReprogramada(true);
         citaRepository.save(cita);
+
+        logger.info("Cita {} reprogramada al {} a las {}", citaId, fecha, horaInicio);
     }
 
     // ── Para el secretario: listar citas pendientes ───────────────────────────

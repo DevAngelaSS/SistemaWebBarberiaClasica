@@ -16,6 +16,9 @@ import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import com.example.BarberiaLaClasica.model.Cliente;
 import com.example.BarberiaLaClasica.model.DetallePedido;
 import com.example.BarberiaLaClasica.model.PedidoOnline;
@@ -41,6 +44,8 @@ public class PedidoService {
     private HistorialInventarioRepository historialInventarioRepository; // ← Inyectamos el Kardex
     @Autowired
     private JavaMailSender mailSender;
+
+    private static final Logger logger = LoggerFactory.getLogger(PedidoService.class);
 
     @Value("${app.mail.from}")
     private String mailFrom;
@@ -106,6 +111,8 @@ public class PedidoService {
         pedido.setDetalles(detalles);
         pedidoRepository.save(pedido);
 
+        logger.info("Pedido {} registrado para el cliente {} por S/ {}", pedido.getId(), cliente.getId(), total);
+
         return pedido;
     }
 
@@ -155,7 +162,10 @@ public class PedidoService {
 
         pedido.setEstado(2); // 2 = Aceptado / Listo para recoger
         pedidoRepository.save(pedido);
+
+        logger.warn("Pedido {} rechazado y stock devuelto", pedido.getId());
         enviarCorreo(pedido, true);
+
     }
 
     @Transactional
@@ -181,6 +191,7 @@ public class PedidoService {
 
         pedido.setEstado(0);
         pedidoRepository.save(pedido);
+        logger.warn("Pedido {} rechazado y stock devuelto", pedido.getId());
         enviarCorreo(pedido, false);
     }
 
@@ -269,7 +280,7 @@ public class PedidoService {
              */
 
         } catch (Exception e) {
-            System.err.println("Error enviando correo pedido: " + e.getMessage());
+            logger.error("Error enviando correo del pedido {}", pedido.getId(), e);
         }
     }
 
@@ -285,5 +296,6 @@ public class PedidoService {
             throw new RuntimeException("Este pedido no está en estado aceptado");
         pedido.setEstado(3);
         pedidoRepository.save(pedido);
+        logger.info("Pedido {} entregado al cliente", id);
     }
 }

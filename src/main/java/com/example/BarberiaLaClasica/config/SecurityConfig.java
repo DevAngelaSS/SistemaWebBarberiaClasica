@@ -1,5 +1,7 @@
 package com.example.BarberiaLaClasica.config;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -14,6 +16,8 @@ import jakarta.servlet.http.HttpSession;
 @Configuration
 @EnableWebSecurity
 public class SecurityConfig {
+
+    private static final Logger logger = LoggerFactory.getLogger(SecurityConfig.class);
 
     @Autowired
     private UserDetailsServiceImpl userDetailsService;
@@ -32,30 +36,25 @@ public class SecurityConfig {
                                 "/api/clientes/**"))
                 .userDetailsService(userDetailsService)
                 .authorizeHttpRequests(auth -> auth
-                        // 1. ✅ Rutas públicas y recursos estáticos
+                        .requestMatchers("/actuator/health").permitAll()
+                        .requestMatchers("/actuator/**").hasRole("ADMINISTRADOR")
+
                         .requestMatchers(
                                 "/", "/cliente/login", "/cliente/registro", "/reservar",
                                 "/api/citas/horas-disponibles",
                                 "/api/citas/pre-reserva",
-                                "/api/clientes/consulta-dni/**", "/api/citas/pre-reserva", "/acceso-denegado",
+                                "/api/clientes/consulta-dni/**", "/acceso-denegado",
                                 "/css/**", "/js/**", "/images/**", "/uploads/**")
                         .permitAll()
 
-                        // 2. ✅ APIs internas compartidas
                         .requestMatchers("/api/clientes/**").hasAnyRole("ADMINISTRADOR", "SECRETARIO")
 
-                        // 3. 🆕 Mantenimiento compartido de clientes
                         .requestMatchers("/admin/clientes/**", "/admin/clientes")
                         .hasAnyRole("ADMINISTRADOR", "SECRETARIO")
 
-                        // 4. 🔒 CONTROL DE PRODUCTOS: Permite al secretario consumir la data para las
-                        // mesas/sillas
-                        // pero restringe acciones críticas de edición/eliminación si entran por la ruta
-                        // de admin
                         .requestMatchers("/admin/productos/compras/**").hasAnyRole("ADMINISTRADOR", "SECRETARIO")
-                        .requestMatchers("/admin/productos").hasAnyRole("ADMINISTRADOR", "SECRETARIO") // Ver catálogo
+                        .requestMatchers("/admin/productos").hasAnyRole("ADMINISTRADOR", "SECRETARIO")
 
-                        // 5. ✅ Secretario (Su panel exclusivo de recepción en vivo)
                         .requestMatchers("/secretario/citas/**").hasAuthority("GESTION_CITAS")
                         .requestMatchers("/secretario/pedidos/**").hasAuthority("GESTION_PEDIDOS")
                         .requestMatchers("/secretario/recepcion/notas-venta/**").hasAuthority("GESTION_NOTAS_VENTA")
@@ -63,19 +62,13 @@ public class SecurityConfig {
                         .requestMatchers("/secretario/cliente/**").hasAuthority("GESTION_CLIENTES")
                         .requestMatchers("/secretario/dashboard").hasAnyRole("SECRETARIO", "ADMINISTRADOR")
 
-                        // 6. ✅ Área del cliente web
                         .requestMatchers("/cliente/dashboard/**", "/cliente/perfil/**").hasRole("CLIENTE")
-                        .requestMatchers("/api/carrito/**").permitAll()
                         .requestMatchers("/cliente/carrito/**", "/cliente/mis-pedidos").hasRole("CLIENTE")
-                        .requestMatchers("/secretario/pedidos/**").hasAnyRole("SECRETARIO", "ADMINISTRADOR")
                         .requestMatchers("/api/carrito/**").permitAll()
-
                         .requestMatchers("/api/auth/check").permitAll()
-                        // 7. 🚫 CANDADO GENERAL ADMIN: Todo lo demás (CRUD de productos, barberos,
-                        // reportes) es estricto del ADMIN
+
                         .requestMatchers("/admin/**").hasRole("ADMINISTRADOR")
 
-                        // 8. 🔒 Requisito de autenticación base para cualquier otra esquina
                         .anyRequest().authenticated())
 
                 .formLogin(form -> form
@@ -87,12 +80,13 @@ public class SecurityConfig {
                                     .filter(a -> a.startsWith("ROLE_"))
                                     .findFirst().orElse("");
 
+                            logger.info("Usuario autenticado: {} con rol {}", authentication.getName(), role);
+
                             if (role.equals("ROLE_ADMINISTRADOR")) {
                                 response.sendRedirect("/admin/dashboard");
                             } else if (role.equals("ROLE_SECRETARIO")) {
                                 response.sendRedirect("/secretario/dashboard");
                             } else if (role.equals("ROLE_CLIENTE")) {
-                                // Si venía del flujo de reserva, manda al pago
                                 HttpSession session = request.getSession(false);
                                 Object preCita = session != null ? session.getAttribute("preCita_servicioId") : null;
                                 if (preCita != null) {
@@ -104,7 +98,10 @@ public class SecurityConfig {
                                 response.sendRedirect("/");
                             }
                         })
-                        .failureUrl("/cliente/login?error")
+                        .failureHandler((request, response, exception) -> {
+                            logger.warn("Intento de login fallido para el usuario: {}", request.getParameter("username"));
+                            response.sendRedirect("/cliente/login?error");
+                        })
                         .permitAll())
 
                 .exceptionHandling(ex -> ex
