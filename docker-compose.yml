@@ -6,6 +6,9 @@ services:
     environment:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
       MYSQL_DATABASE: barberpro
+      MYSQL_USER: barberpro_user
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+      TZ: America/Lima
     ports:
       - "3308:3306"
     volumes:
@@ -27,7 +30,8 @@ services:
       - "8080:8080"
     environment:
       DB_URL: jdbc:mysql://db:3306/barberpro?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=America/Lima
-      SPRING_DATASOURCE_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      DB_USER: barberpro_user
+      DB_PASS: ${MYSQL_PASSWORD}
       MAIL_USER: ${MAIL_USER}
       MAIL_PASS: ${MAIL_PASS}
       MAIL_PORT: ${MAIL_PORT}
